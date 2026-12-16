@@ -1,8 +1,5 @@
 "use strict";
 // MIT License
-var __importDefault = (this && this.__importDefault) || function (mod) {
-    return (mod && mod.__esModule) ? mod : { "default": mod };
-};
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.bulkSearch = exports.search = void 0;
 // Copyright (c) 2021 Emmadi Sumith Kumar
@@ -21,13 +18,50 @@ exports.bulkSearch = exports.search = void 0;
 // LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
-const axios_1 = __importDefault(require("axios"));
 const awesome_phonenumber_1 = require("awesome-phonenumber");
 const xml2js_1 = require("xml2js");
 const json_to_plain_text_1 = require("json-to-plain-text");
 const json_to_pretty_yaml_1 = require("json-to-pretty-yaml");
 const countries_js_1 = require("./data/countries.js");
+const network_js_1 = require("./network.js");
+const protobuf_js_1 = require("./protobuf.js");
+const errors_js_1 = require("./errors.js");
+function searchHeaders() {
+    return {
+        "accept-encoding": "gzip",
+        "user-agent": network_js_1.USER_AGENT,
+        Accept: "application/x-protobuf",
+    };
+}
+function configuredCountryCode(countryCode, fallback) {
+    return String(countryCode || fallback || "").toUpperCase();
+}
+function sleep(milliseconds) {
+    return new Promise((resolve) => setTimeout(resolve, milliseconds));
+}
+async function fetchSearch(baseUrl, path, params, headers) {
+    const url = new URL(`${baseUrl}${path}`);
+    for (const [key, value] of Object.entries(params)) {
+        url.searchParams.set(key, String(value));
+    }
+    let response;
+    try {
+        response = await fetch(url, {
+            method: "GET",
+            headers,
+        });
+    }
+    catch (error) {
+        throw (0, errors_js_1.normalizeApiError)(error);
+    }
+    const body = new Uint8Array(await response.arrayBuffer());
+    if (!response.ok) {
+        throw (0, errors_js_1.createApiError)(response.status, response.statusText, response.headers, body);
+    }
+    return body;
+}
 class Format {
+    data;
     constructor(data) {
         this.data = data;
     }
@@ -49,29 +83,25 @@ class Format {
             spacing: space,
             squareBracketsForArray: false,
             doubleQuotesForKeys: false,
-            doubleQuotesForValues: false,
+            doubleQuotesForValues: false, // Whether to use double quotes for object values or not
         };
         return (0, json_to_plain_text_1.jsonToPlainText)(JSON.parse(JSON.stringify(this.json())), options);
     }
     getName() {
-        var _a, _b;
-        return ((_b = (_a = this.json()) === null || _a === void 0 ? void 0 : _a.data[0]) === null || _b === void 0 ? void 0 : _b.name) || "unknown name";
+        return this.json()?.data[0]?.name || "unknown name";
     }
     getAlternateName() {
-        var _a, _b;
-        return ((_b = (_a = this.json()) === null || _a === void 0 ? void 0 : _a.data[0]) === null || _b === void 0 ? void 0 : _b.altName) || "no alternate name";
+        return this.json()?.data[0]?.altName || "no alternate name";
     }
     getAddresses() {
-        var _a, _b;
-        return ((_b = (_a = this.json()) === null || _a === void 0 ? void 0 : _a.data[0]) === null || _b === void 0 ? void 0 : _b.addresses) || [];
+        return this.json()?.data[0]?.addresses || [];
     }
     getEmailId() {
-        var _a, _b, _c;
-        const data = (_a = this.json()) === null || _a === void 0 ? void 0 : _a.data;
+        const data = this.json()?.data;
         if (data && data.length > 0) {
-            const internetAddresses = (_b = data[0]) === null || _b === void 0 ? void 0 : _b.internetAddresses;
+            const internetAddresses = data[0]?.internetAddresses;
             if (internetAddresses && internetAddresses.length > 0) {
-                const id = (_c = internetAddresses[0]) === null || _c === void 0 ? void 0 : _c.id;
+                const id = internetAddresses[0]?.id;
                 if (id) {
                     return id;
                 }
@@ -80,12 +110,11 @@ class Format {
         return "unknown email";
     }
     getCountryDetails() {
-        var _a, _b, _c;
-        const data = (_a = this.json()) === null || _a === void 0 ? void 0 : _a.data;
+        const data = this.json()?.data;
         if (data && data.length > 0) {
-            const addresses = (_b = data[0]) === null || _b === void 0 ? void 0 : _b.addresses;
+            const addresses = data[0]?.addresses;
             if (addresses && addresses.length > 0) {
-                const countryCode = (_c = addresses[0]) === null || _c === void 0 ? void 0 : _c.countryCode;
+                const countryCode = addresses[0]?.countryCode;
                 if (countryCode) {
                     return countries_js_1.countries[countryCode];
                 }
@@ -121,37 +150,39 @@ class Format {
  * @function truecallerjs.search(search_data)
  * @return {Object} It contains details of the phone number
  */
-function search(searchData) {
-    var _a;
+async function search(searchData) {
     const phoneNumber = (0, awesome_phonenumber_1.parsePhoneNumber)(searchData.number, {
         regionCode: searchData.countryCode,
     });
-    const significantNumber = (_a = phoneNumber === null || phoneNumber === void 0 ? void 0 : phoneNumber.number) === null || _a === void 0 ? void 0 : _a.significant;
-    return axios_1.default
-        .get(`https://search5-noneu.truecaller.com/v2/search`, {
-        params: {
-            q: significantNumber,
-            countryCode: phoneNumber.regionCode,
-            type: 4,
-            locAddr: "",
-            placement: "SEARCHRESULTS,HISTORY,DETAILS",
-            encoding: "json",
-        },
-        headers: {
-            "content-type": "application/json; charset=UTF-8",
-            "accept-encoding": "gzip",
-            "user-agent": "Truecaller/11.75.5 (Android;10)",
-            Authorization: `Bearer ${searchData.installationId}`,
-        },
-    })
-        .then((response) => {
-        // console.log(response);
-        return new Format(response.data);
-    }, 
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (error) => {
-        return new Format(error);
-    });
+    const query = phoneNumber?.valid
+        ? phoneNumber.number.e164
+        : searchData.number;
+    const countryCode = configuredCountryCode(searchData.countryCode, phoneNumber?.regionCode);
+    const auth = (0, network_js_1.applyAuth)(searchHeaders(), {
+        q: query,
+        countryCode,
+        type: String(searchData.type ?? 2),
+    }, searchData.token ?? searchData.installationId);
+    const baseUrl = (0, network_js_1.searchBaseUrl)(searchData.domain);
+    const retries = Math.max(0, searchData.retry ?? 0);
+    for (let attempt = 0;; attempt += 1) {
+        try {
+            const body = await fetchSearch(baseUrl, "/v2/search", auth.params, auth.headers);
+            const contacts = (0, protobuf_js_1.decodeSearchResponse)(body);
+            return new Format({ data: contacts });
+        }
+        catch (error) {
+            const apiError = error;
+            if (apiError.status === 429 && attempt < retries) {
+                const retrySeconds = apiError.retryAfter ??
+                    apiError.nextCallDuration ??
+                    Math.min(2 ** attempt, 8);
+                await sleep(Math.min(retrySeconds * 1000, 60_000));
+                continue;
+            }
+            throw apiError;
+        }
+    }
 }
 exports.search = search;
 /**
@@ -162,29 +193,28 @@ exports.search = search;
  * @param {String} installationId 6-digits OTP .
  * @return {Object} It contains phone numbers information in a array
  */
-function bulkSearch(phoneNumbers, regionCode, installationId) {
-    return axios_1.default
-        .get(`https://search5-noneu.truecaller.com/v2/bulk`, {
-        params: {
-            q: phoneNumbers,
-            countryCode: regionCode,
-            type: 14,
-            placement: "SEARCHRESULTS,HISTORY,DETAILS",
-            encoding: "json",
-        },
-        headers: {
-            "content-type": "application/json; charset=UTF-8",
-            "accept-encoding": "gzip",
-            "user-agent": "Truecaller/11.75.5 (Android;10)",
-            Authorization: `Bearer ${installationId}`,
-        },
+async function bulkSearch(phoneNumbers, regionCode, installationId, domain) {
+    const query = phoneNumbers
+        .split(",")
+        .map((number) => number.trim())
+        .filter((number) => number.length > 0)
+        .map((number) => {
+        const pn = (0, awesome_phonenumber_1.parsePhoneNumber)(number, { regionCode });
+        return pn?.valid ? pn.number.e164 : number;
     })
-        .then((response) => {
-        return response.data;
-    }, 
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (error) => {
-        return JSON.parse(JSON.stringify(error));
-    });
+        .join(",");
+    const auth = (0, network_js_1.applyAuth)(searchHeaders(), {
+        q: query,
+        countryCode: configuredCountryCode(regionCode, undefined),
+        type: "14",
+    }, installationId);
+    try {
+        const body = await fetchSearch((0, network_js_1.searchBaseUrl)(domain), "/v2/bulk", auth.params, auth.headers);
+        const contacts = (0, protobuf_js_1.decodeSearchResponse)(body);
+        return { data: contacts };
+    }
+    catch (error) {
+        throw (0, errors_js_1.normalizeApiError)(error);
+    }
 }
 exports.bulkSearch = bulkSearch;

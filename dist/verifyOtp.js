@@ -18,6 +18,7 @@
 // SOFTWARE.
 import { parsePhoneNumber } from "awesome-phonenumber";
 import axios from "axios";
+import { accountBaseUrl, baseHeaders } from "./network.js";
 /**
  * Verifying mobile number with OTP
  *
@@ -36,21 +37,18 @@ async function verifyOtp(phonenumber, json_data, otp) {
         throw new Error("Phone number should be in international format.");
     }
     const postData = {
+        requestId: json_data.requestId,
+        phoneNumber: pn.number.significant,
         countryCode: pn.regionCode,
         dialingCode: pn.countryCode,
-        phoneNumber: pn.number.significant,
-        requestId: json_data.requestId,
         token: otp,
+        verifiedSim: null,
+        simSubscriptionIds: [],
     };
     const options = {
         method: "POST",
-        headers: {
-            "content-type": "application/json; charset=UTF-8",
-            "accept-encoding": "gzip",
-            "user-agent": "Truecaller/11.75.5 (Android;10)",
-            clientsecret: "lvc22mp3l1sfv6ujg83rd17btt",
-        },
-        url: "https://account-asia-south1.truecaller.com/v1/verifyOnboardingOtp",
+        headers: baseHeaders(),
+        url: `${accountBaseUrl(json_data?.domain)}/v1/verifyOnboardingOtp`,
         data: postData,
     };
     const res = await axios(options);

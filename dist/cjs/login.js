@@ -1,14 +1,5 @@
 "use strict";
 // MIT License
-var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, generator) {
-    function adopt(value) { return value instanceof P ? value : new P(function (resolve) { resolve(value); }); }
-    return new (P || (P = Promise))(function (resolve, reject) {
-        function fulfilled(value) { try { step(generator.next(value)); } catch (e) { reject(e); } }
-        function rejected(value) { try { step(generator["throw"](value)); } catch (e) { reject(e); } }
-        function step(result) { result.done ? resolve(result.value) : adopt(result.value).then(fulfilled, rejected); }
-        step((generator = generator.apply(thisArg, _arguments || [])).next());
-    });
-};
 var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
@@ -33,66 +24,45 @@ exports.login = void 0;
 const axios_1 = __importDefault(require("axios"));
 const awesome_phonenumber_1 = require("awesome-phonenumber");
 const phones_js_1 = require("./data/phones.js");
-function generateRandomString(length) {
-    let result = "";
-    const characters = "abcdefghijklmnopqrstuvwxyz0123456789";
-    const charactersLength = characters.length;
-    for (let i = 0; i < length; i++) {
-        result += characters.charAt(Math.floor(Math.random() * charactersLength));
-    }
-    return result;
-}
+const network_js_1 = require("./network.js");
 /**
  * Login to Truecaller.
  *
  * @param {string} phoneNumber - Phone number in international format.
+ * @param {LoginOptions} options - Optional device/domain overrides.
  * @returns {Promise<LoginResponse>} - Promise that resolves to the login response containing the requestId used for OTP verification.
  */
-function login(phoneNumber) {
-    return __awaiter(this, void 0, void 0, function* () {
-        const pn = (0, awesome_phonenumber_1.parsePhoneNumber)(phoneNumber);
-        if (!(pn === null || pn === void 0 ? void 0 : pn.valid)) {
-            throw new Error("Invalid phone number.");
-        }
-        const postUrl = "https://account-asia-south1.truecaller.com/v2/sendOnboardingOtp";
-        const data = {
-            countryCode: pn.regionCode,
-            dialingCode: pn.countryCode,
-            installationDetails: {
-                app: {
-                    buildVersion: 5,
-                    majorVersion: 11,
-                    minorVersion: 7,
-                    store: "GOOGLE_PLAY",
-                },
-                device: {
-                    deviceId: generateRandomString(16),
-                    language: "en",
-                    manufacturer: phones_js_1.device.manufacturer,
-                    model: phones_js_1.device.model,
-                    osName: "Android",
-                    osVersion: "10",
-                    mobileServices: ["GMS"],
-                },
-                language: "en",
-            },
-            phoneNumber: pn.number.significant,
-            region: "region-2",
-            sequenceNo: 2,
-        };
-        const options = {
-            method: "POST",
-            headers: {
-                "content-type": "application/json; charset=UTF-8",
-                "accept-encoding": "gzip",
-                "user-agent": "Truecaller/11.75.5 (Android;10)",
-                clientsecret: "lvc22mp3l1sfv6ujg83rd17btt",
-            },
-            url: postUrl,
-            data,
-        };
-        const res = yield (0, axios_1.default)(options);
-        return res.data;
+async function login(phoneNumber, options = {}) {
+    const pn = (0, awesome_phonenumber_1.parsePhoneNumber)(phoneNumber);
+    if (!pn?.valid) {
+        throw new Error("Invalid phone number.");
+    }
+    const domain = options.domain ?? (0, network_js_1.getKnownDomainForCountry)(pn.regionCode);
+    const postUrl = `${(0, network_js_1.accountBaseUrl)(domain)}/v3/sendOnboardingOtp`;
+    const data = {
+        phoneNumber: pn.number.significant,
+        countryCode: pn.regionCode,
+        dialingCode: pn.countryCode,
+        sequenceNo: options.sequenceNo ?? 1,
+        changeNumber: options.changeNumber ?? false,
+        region: (0, network_js_1.getPrivacyRegion)(pn.regionCode),
+        installationDetails: (0, network_js_1.buildInstallationDetails)(phones_js_1.device, {
+            deviceId: options.deviceId,
+            osVersion: options.osVersion,
+        }),
+    };
+    const headers = (0, network_js_1.baseHeaders)();
+    if (options.tcToken) {
+        headers["X-TC-Token"] = options.tcToken;
+    }
+    const auth = (0, network_js_1.applyAuth)(headers, {}, options.token);
+    const res = await (0, axios_1.default)({
+        method: "POST",
+        headers: auth.headers,
+        params: auth.params,
+        url: postUrl,
+        data,
     });
+    return res.data;
 }
 exports.login = login;

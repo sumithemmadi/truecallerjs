@@ -26,17 +26,30 @@ import {
   search as searchFunction,
   bulkSearch as bulkSearchFunction,
 } from "./search.js";
+import {
+  getCrossDomainToken as getCrossDomainTokenFunction,
+  checkCredentials as checkCredentialsFunction,
+  exchangeCredentials as exchangeCredentialsFunction,
+} from "./credentials.js";
+import { TruecallerApiError, normalizeApiError } from "./errors.js";
 
 export const login = loginFunction;
 export const verifyOtp = verifyOtpFunction;
 export const search = searchFunction;
 export const bulkSearch = bulkSearchFunction;
+export const getCrossDomainToken = getCrossDomainTokenFunction;
+export const checkCredentials = checkCredentialsFunction;
+export const exchangeCredentials = exchangeCredentialsFunction;
+export { TruecallerApiError, normalizeApiError };
 
 const truecallerjs = {
   login,
   verifyOtp,
   search,
   bulkSearch,
+  getCrossDomainToken,
+  checkCredentials,
+  exchangeCredentials,
 };
 
 export default truecallerjs;

@@ -1,6 +1,6 @@
 {
   "name": "truecallerjs",
-  "version": "2.2.0",
+  "version": "3.0.0",
   "description": "TruecallerJS: A library for effortless retrieval of phone number details using the Truecaller API in Node.js, JavaScript, and TypeScript projects.",
   "main": "dist/cjs/index.js",
   "module": "dist/index.js",
@@ -18,8 +18,8 @@
     "truecallerjs": "./dist/cli.js"
   },
   "scripts": {
-    "build": "rm -rf ./dist && tsc",
-    "build:cjs": "tsc && npm run echo:type-cjs",
+    "build": "rm -rf ./dist && tsc && npm run build:cjs",
+    "build:cjs": "tsc --module commonjs --outDir dist/cjs && npm run echo:type-cjs",
     "echo:type-cjs": "echo '{\"type\": \"commonjs\"}' > dist/cjs/package.json",
     "cli": "NODE_OPTIONS='--es-module-specifier-resolution=node' node dist/cli.js login",
     "eslint": "npx eslint .",

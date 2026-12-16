@@ -15,12 +15,48 @@
 // LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
-import axios from "axios";
 import { parsePhoneNumber } from "awesome-phonenumber";
 import { Builder } from "xml2js";
 import { jsonToPlainText } from "json-to-plain-text";
 import { stringify as yamlStringify } from "json-to-pretty-yaml";
 import { countries } from "./data/countries.js";
+import { applyAuth, searchBaseUrl, USER_AGENT } from "./network.js";
+import { decodeSearchResponse } from "./protobuf.js";
+import { createApiError, normalizeApiError, } from "./errors.js";
+function searchHeaders() {
+    return {
+        "accept-encoding": "gzip",
+        "user-agent": USER_AGENT,
+        Accept: "application/x-protobuf",
+    };
+}
+function configuredCountryCode(countryCode, fallback) {
+    return String(countryCode || fallback || "").toUpperCase();
+}
+function sleep(milliseconds) {
+    return new Promise((resolve) => setTimeout(resolve, milliseconds));
+}
+async function fetchSearch(baseUrl, path, params, headers) {
+    const url = new URL(`${baseUrl}${path}`);
+    for (const [key, value] of Object.entries(params)) {
+        url.searchParams.set(key, String(value));
+    }
+    let response;
+    try {
+        response = await fetch(url, {
+            method: "GET",
+            headers,
+        });
+    }
+    catch (error) {
+        throw normalizeApiError(error);
+    }
+    const body = new Uint8Array(await response.arrayBuffer());
+    if (!response.ok) {
+        throw createApiError(response.status, response.statusText, response.headers, body);
+    }
+    return body;
+}
 class Format {
     data;
     constructor(data) {
@@ -44,7 +80,7 @@ class Format {
             spacing: space,
             squareBracketsForArray: false,
             doubleQuotesForKeys: false,
-            doubleQuotesForValues: false,
+            doubleQuotesForValues: false, // Whether to use double quotes for object values or not
         };
         return jsonToPlainText(JSON.parse(JSON.stringify(this.json())), options);
     }
@@ -111,36 +147,39 @@ class Format {
  * @function truecallerjs.search(search_data)
  * @return {Object} It contains details of the phone number
  */
-function search(searchData) {
+async function search(searchData) {
     const phoneNumber = parsePhoneNumber(searchData.number, {
         regionCode: searchData.countryCode,
     });
-    const significantNumber = phoneNumber?.number?.significant;
-    return axios
-        .get(`https://search5-noneu.truecaller.com/v2/search`, {
-        params: {
-            q: significantNumber,
-            countryCode: phoneNumber.regionCode,
-            type: 4,
-            locAddr: "",
-            placement: "SEARCHRESULTS,HISTORY,DETAILS",
-            encoding: "json",
-        },
-        headers: {
-            "content-type": "application/json; charset=UTF-8",
-            "accept-encoding": "gzip",
-            "user-agent": "Truecaller/11.75.5 (Android;10)",
-            Authorization: `Bearer ${searchData.installationId}`,
-        },
-    })
-        .then((response) => {
-        // console.log(response);
-        return new Format(response.data);
-    }, 
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (error) => {
-        return new Format(error);
-    });
+    const query = phoneNumber?.valid
+        ? phoneNumber.number.e164
+        : searchData.number;
+    const countryCode = configuredCountryCode(searchData.countryCode, phoneNumber?.regionCode);
+    const auth = applyAuth(searchHeaders(), {
+        q: query,
+        countryCode,
+        type: String(searchData.type ?? 2),
+    }, searchData.token ?? searchData.installationId);
+    const baseUrl = searchBaseUrl(searchData.domain);
+    const retries = Math.max(0, searchData.retry ?? 0);
+    for (let attempt = 0;; attempt += 1) {
+        try {
+            const body = await fetchSearch(baseUrl, "/v2/search", auth.params, auth.headers);
+            const contacts = decodeSearchResponse(body);
+            return new Format({ data: contacts });
+        }
+        catch (error) {
+            const apiError = error;
+            if (apiError.status === 429 && attempt < retries) {
+                const retrySeconds = apiError.retryAfter ??
+                    apiError.nextCallDuration ??
+                    Math.min(2 ** attempt, 8);
+                await sleep(Math.min(retrySeconds * 1000, 60_000));
+                continue;
+            }
+            throw apiError;
+        }
+    }
 }
 /**
  * Bulk search on truecallerjs
@@ -150,29 +189,28 @@ function search(searchData) {
  * @param {String} installationId 6-digits OTP .
  * @return {Object} It contains phone numbers information in a array
  */
-function bulkSearch(phoneNumbers, regionCode, installationId) {
-    return axios
-        .get(`https://search5-noneu.truecaller.com/v2/bulk`, {
-        params: {
-            q: phoneNumbers,
-            countryCode: regionCode,
-            type: 14,
-            placement: "SEARCHRESULTS,HISTORY,DETAILS",
-            encoding: "json",
-        },
-        headers: {
-            "content-type": "application/json; charset=UTF-8",
-            "accept-encoding": "gzip",
-            "user-agent": "Truecaller/11.75.5 (Android;10)",
-            Authorization: `Bearer ${installationId}`,
-        },
+async function bulkSearch(phoneNumbers, regionCode, installationId, domain) {
+    const query = phoneNumbers
+        .split(",")
+        .map((number) => number.trim())
+        .filter((number) => number.length > 0)
+        .map((number) => {
+        const pn = parsePhoneNumber(number, { regionCode });
+        return pn?.valid ? pn.number.e164 : number;
     })
-        .then((response) => {
-        return response.data;
-    }, 
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (error) => {
-        return JSON.parse(JSON.stringify(error));
-    });
+        .join(",");
+    const auth = applyAuth(searchHeaders(), {
+        q: query,
+        countryCode: configuredCountryCode(regionCode, undefined),
+        type: "14",
+    }, installationId);
+    try {
+        const body = await fetchSearch(searchBaseUrl(domain), "/v2/bulk", auth.params, auth.headers);
+        const contacts = decodeSearchResponse(body);
+        return { data: contacts };
+    }
+    catch (error) {
+        throw normalizeApiError(error);
+    }
 }
 export { search, bulkSearch };

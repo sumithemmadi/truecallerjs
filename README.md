@@ -31,6 +31,7 @@ TruecallerJS is built to simplify the process of fetching phone number details. 
   - [Table of Contents](#table-of-contents)
   - [Installation](#installation)
   - [Command Line Usage](#command-line-usage)
+    - [Import an Existing InstallationId](#import-an-existing-installationid)
     - [Limitations](#limitations)
   - [Usage](#usage)
     - [Simple Example](#simple-example)
@@ -64,6 +65,7 @@ To use TruecallerJS from the command line, you can run the `truecallerjs` comman
 Here are some examples of the available options:
 
 - `truecallerjs login`: Use this command to log in to your Truecaller account.
+- `truecallerjs login -i`: Import an existing `installationId` and save it locally.
 - `truecallerjs -s [number]`: Use this command to search for a phone number and retrieve the caller name and related information.
 - `truecallerjs --bulksearch, --bs` command is used to performing bulk number searches using the Truecaller service. It allows you to search for multiple phone numbers at once, making it convenient for processing large sets of phone numbers in a single request.
 
@@ -97,6 +99,29 @@ Replace `<phone_number_1>, <phone_number_2>, ..., <phone_number_n>` with the act
 ```
 
 > **Note** : If the country code is not specified for a phone number, it will default to using your own country code.
+
+> **Note** : Recent Truecaller app versions require Play Integrity attestation for OTP login. If OTP login is unavailable, you can import an existing InstallationId using the `truecallerjs login -i` command.
+
+### Import an Existing InstallationId
+
+If you already have an `installationId` from the Truecaller app, you can import and save it without going through OTP verification:
+
+```bash
+truecallerjs login -i
+```
+
+You will be prompted to enter your InstallationId:
+
+```text
+Enter your InstallationId : <your-installation-id>
+InstallationId saved successfully.
+```
+
+The value is saved to `~/.config/truecallerjs/authkey.json` and can be displayed again with:
+
+```bash
+truecallerjs -i
+```
 
 ### Limitations
 
@@ -153,7 +178,7 @@ performTruecallerSearch();
 
 In the above example, the `truecallerjs` package is used to search for a phone number. The `search_data` object contains the necessary parameters, including the number, country code, and installation ID. The response from the `truecallerjs.search()` function provides various methods to access the returned data.
 
-> **Note** : Make sure to log in using the `truecallerjs login` command and obtain your installation ID using the `truecallerjs -i` command.
+> **Note** : Make sure to log in using the `truecallerjs login` command, or import an existing InstallationId with `truecallerjs login -i`, and obtain your installation ID using the `truecallerjs -i` command.
 
 ### Bulk Search on Multiple Phone Numbers
 
@@ -181,7 +206,7 @@ performBulkTruecallerSearch();
 
 In this example, the `truecallerjs.bulkSearch()` function is used to perform bulk searches on multiple phone numbers. The `phoneNumbers` parameter should contain the phone numbers separated by commas. The `countryCode` and `installationId` parameters are used to specify the default country code and installation ID, respectively.
 
-> **Note** : Make sure to log in using the `truecallerjs login` command and obtain your installation ID using the `truecallerjs -i` command.
+> **Note** : Make sure to log in using the `truecallerjs login` command, or import an existing InstallationId with `truecallerjs login -i`, and obtain your installation ID using the `truecallerjs -i` command.
 
 For more details and additional functionalities, please refer to the [documentation](https://github.com/sumithemmadi/truecallerjs/tree/main/docs), including the process for logging in and obtaining the installation ID.
 

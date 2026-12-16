@@ -1,14 +1,23 @@
 import { login as loginFunction } from "./login.js";
 import { verifyOtp as verifyOtpFunction } from "./verifyOtp.js";
 import { search as searchFunction, bulkSearch as bulkSearchFunction } from "./search.js";
+import { getCrossDomainToken as getCrossDomainTokenFunction, checkCredentials as checkCredentialsFunction, exchangeCredentials as exchangeCredentialsFunction } from "./credentials.js";
+import { TruecallerApiError, normalizeApiError } from "./errors.js";
 export declare const login: typeof loginFunction;
 export declare const verifyOtp: typeof verifyOtpFunction;
 export declare const search: typeof searchFunction;
 export declare const bulkSearch: typeof bulkSearchFunction;
+export declare const getCrossDomainToken: typeof getCrossDomainTokenFunction;
+export declare const checkCredentials: typeof checkCredentialsFunction;
+export declare const exchangeCredentials: typeof exchangeCredentialsFunction;
+export { TruecallerApiError, normalizeApiError };
 declare const truecallerjs: {
     login: typeof loginFunction;
     verifyOtp: typeof verifyOtpFunction;
     search: typeof searchFunction;
     bulkSearch: typeof bulkSearchFunction;
+    getCrossDomainToken: typeof getCrossDomainTokenFunction;
+    checkCredentials: typeof checkCredentialsFunction;
+    exchangeCredentials: typeof exchangeCredentialsFunction;
 };
 export default truecallerjs;

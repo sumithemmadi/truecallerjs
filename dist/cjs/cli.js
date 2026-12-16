@@ -23,15 +23,6 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 */
-var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, generator) {
-    function adopt(value) { return value instanceof P ? value : new P(function (resolve) { resolve(value); }); }
-    return new (P || (P = Promise))(function (resolve, reject) {
-        function fulfilled(value) { try { step(generator.next(value)); } catch (e) { reject(e); } }
-        function rejected(value) { try { step(generator["throw"](value)); } catch (e) { reject(e); } }
-        function step(result) { result.done ? resolve(result.value) : adopt(result.value).then(fulfilled, rejected); }
-        step((generator = generator.apply(thisArg, _arguments || [])).next());
-    });
-};
 var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
@@ -52,10 +43,9 @@ const homePath = os_1.default.homedir();
 const truecallerjsAuthDirPath = path_1.default.join(homePath, ".config", "truecallerjs");
 const requestFilePath = path_1.default.join(truecallerjsAuthDirPath, "request.json");
 const authKeyFilePath = path_1.default.join(truecallerjsAuthDirPath, "authkey.json");
-const runCLI = () => __awaiter(void 0, void 0, void 0, function* () {
-    var _a, _b, _c, _d, _e, _f, _g;
+const runCLI = async () => {
     const args = (0, yargs_1.default)((0, helpers_1.hideBin)(process.argv))
-        .usage("Usage: \n$0  login (Login to truecaller).\n$0 -s [number] (command to search a number).")
+        .usage("Usage: \n$0  login (Login to truecaller).\n$0  login -i (Import InstallationId).\n$0 -s [number] (command to search a number).")
         .option("search", {
         alias: "s",
         description: "To search caller name and related information of a number",
@@ -102,7 +92,7 @@ const runCLI = () => __awaiter(void 0, void 0, void 0, function* () {
     })
         .option("installationid", {
         alias: "i",
-        description: "shows your InstallationId",
+        description: "Show your InstallationId (use with login to import and save one)",
         type: "boolean",
     })
         .option("verbose", {
@@ -126,24 +116,53 @@ const runCLI = () => __awaiter(void 0, void 0, void 0, function* () {
         }
         // Starts here
         if (args._[0] === "login" && args._.length <= 2) {
+            if (args.i) {
+                const imported = await inquirer_1.default.prompt({
+                    type: "input",
+                    name: "installationId",
+                    message: "Enter your InstallationId :",
+                    validate: async (input) => {
+                        const value = String(input).trim();
+                        if (value.length === 0) {
+                            return "InstallationId cannot be empty.";
+                        }
+                        if (/\s/.test(value)) {
+                            return "InstallationId cannot contain spaces.";
+                        }
+                        return true;
+                    },
+                });
+                const installationId = String(imported.installationId).trim();
+                let existing = {};
+                if (fs_1.default.existsSync(authKeyFilePath)) {
+                    try {
+                        existing = JSON.parse(fs_1.default.readFileSync(authKeyFilePath, "utf8"));
+                    }
+                    catch {
+                        existing = {};
+                    }
+                }
+                fs_1.default.writeFileSync(authKeyFilePath, JSON.stringify({ ...existing, installationId }, null, 3));
+                console.log(chalk_1.default.green("InstallationId saved successfully."));
+                return;
+            }
             console.log(chalk_1.default.yellow.bold("Login\n\n Enter mobile number in International Format\n Example : ") +
                 chalk_1.default.magenta("+919912345678") +
                 ".\n");
-            const inputNumber = yield inquirer_1.default.prompt({
+            const inputNumber = await inquirer_1.default.prompt({
                 type: "input",
                 name: "phonenumber",
                 message: "Enter your phone number :",
-                validate: (input) => __awaiter(void 0, void 0, void 0, function* () {
-                    var _h, _j;
+                validate: async (input) => {
                     const check = (0, awesome_phonenumber_1.parsePhoneNumber)(input);
-                    if (input !== ((_j = (_h = check === null || check === void 0 ? void 0 : check.number) === null || _h === void 0 ? void 0 : _h.e164) !== null && _j !== void 0 ? _j : "")) {
+                    if (input !== (check?.number?.e164 ?? "")) {
                         return "Enter a valid phone number in International Format";
                     }
-                    if (!(check === null || check === void 0 ? void 0 : check.valid)) {
+                    if (!check?.valid) {
                         return "Invalid Phone Number";
                     }
                     return true;
-                }),
+                },
             });
             const pn = (0, awesome_phonenumber_1.parsePhoneNumber)(inputNumber.phonenumber);
             let response;
@@ -151,9 +170,9 @@ const runCLI = () => __awaiter(void 0, void 0, void 0, function* () {
             if (fs_1.default.existsSync(requestFilePath)) {
                 const fileData = JSON.parse(fs_1.default.readFileSync(requestFilePath, "utf8"));
                 if ("parsedPhoneNumber" in fileData &&
-                    `+${fileData.parsedPhoneNumber}` == ((_a = pn === null || pn === void 0 ? void 0 : pn.number) === null || _a === void 0 ? void 0 : _a.e164)) {
+                    `+${fileData.parsedPhoneNumber}` == pn?.number?.e164) {
                     console.log(chalk_1.default.magenta("\nPrevious request was found for this mobile number.\n"));
-                    const x = yield inquirer_1.default.prompt({
+                    const x = await inquirer_1.default.prompt({
                         type: "confirm",
                         name: "status",
                         message: "Do you want to enter previous OTP ",
@@ -165,8 +184,17 @@ const runCLI = () => __awaiter(void 0, void 0, void 0, function* () {
                 }
             }
             if (new_req) {
-                response = yield (0, login_js_1.login)(String((_b = pn === null || pn === void 0 ? void 0 : pn.number) === null || _b === void 0 ? void 0 : _b.e164));
-                console.log(chalk_1.default.yellow(`Sending OTP to ${chalk_1.default.green((_d = (_c = pn === null || pn === void 0 ? void 0 : pn.number) === null || _c === void 0 ? void 0 : _c.e164) !== null && _d !== void 0 ? _d : "")}.`));
+                try {
+                    response = await (0, login_js_1.login)(String(pn?.number?.e164));
+                    console.log(chalk_1.default.yellow(`Sending OTP to ${chalk_1.default.green(pn?.number?.e164 ?? "")}.`));
+                }
+                catch (error) {
+                    const err = error;
+                    console.log(chalk_1.default.red(err?.response?.data?.message ||
+                        err?.message ||
+                        "An error occurred while sending OTP."));
+                    process.exit(1);
+                }
             }
             if (response.status == 1 ||
                 response.status == 9 ||
@@ -177,19 +205,19 @@ const runCLI = () => __awaiter(void 0, void 0, void 0, function* () {
                     if (new_req) {
                         console.log(chalk_1.default.green("OTP sent successfully."));
                     }
-                    const token = yield inquirer_1.default.prompt({
+                    const token = await inquirer_1.default.prompt({
                         type: "input",
                         name: "otp",
                         message: "Enter Received OTP:",
-                        validate: (input) => __awaiter(void 0, void 0, void 0, function* () {
+                        validate: async (input) => {
                             const isnum = /^\d+$/.test(String(input));
                             if (input.length !== 6 || !isnum) {
                                 return "Enter a valid 6-digit OTP.";
                             }
                             return true;
-                        }),
+                        },
                     });
-                    const response1 = yield (0, verifyOtp_js_1.verifyOtp)(String((_e = pn === null || pn === void 0 ? void 0 : pn.number) === null || _e === void 0 ? void 0 : _e.e164), response, token.otp);
+                    const response1 = await (0, verifyOtp_js_1.verifyOtp)(String(pn?.number?.e164), response, token.otp);
                     if (response1.status === 2 && !response1.suspended) {
                         console.log(chalk_1.default.yellow.bold("Your installationId: ") +
                             chalk_1.default.green(response1.installationId));
@@ -201,11 +229,11 @@ const runCLI = () => __awaiter(void 0, void 0, void 0, function* () {
                     }
                     else if (response1.status === 11) {
                         console.log(chalk_1.default.red("! Invalid OTP"));
-                        console.log(`OTP not valid. Enter the 6-digit OTP received on ${(_f = pn === null || pn === void 0 ? void 0 : pn.number) === null || _f === void 0 ? void 0 : _f.e164}.`);
+                        console.log(`OTP not valid. Enter the 6-digit OTP received on ${pn?.number?.e164}.`);
                     }
                     else if (response1.status === 7) {
                         console.log(chalk_1.default.red("Retries limit exceeded"));
-                        console.log(`Retries on secret code reached for ${(_g = pn === null || pn === void 0 ? void 0 : pn.number) === null || _g === void 0 ? void 0 : _g.e164}.`);
+                        console.log(`Retries on secret code reached for ${pn?.number?.e164}.`);
                     }
                     else if (response1.suspended) {
                         console.log(chalk_1.default.red("Oops... Your account is suspended."));
@@ -228,6 +256,16 @@ const runCLI = () => __awaiter(void 0, void 0, void 0, function* () {
                     process.exit(1);
                 }
             }
+            else if (response.status === 20001 || response.status === 20004) {
+                console.log(chalk_1.default.red("Truecaller requires Play Integrity attestation before sending the OTP."));
+                console.log(chalk_1.default.yellow("This cannot be completed from Node.js because the token must be generated by Google Play services inside the Android app."));
+                if (response.requestId) {
+                    console.log(chalk_1.default.gray(`requestId: ${response.requestId}`));
+                }
+                if (response.message) {
+                    console.log(chalk_1.default.gray(`attestation nonce: ${response.message}`));
+                }
+            }
             else if (response.status == 6 || response.status == 5) {
                 if (fs_1.default.existsSync(requestFilePath)) {
                     fs_1.default.unlinkSync(requestFilePath);
@@ -247,12 +285,16 @@ const runCLI = () => __awaiter(void 0, void 0, void 0, function* () {
         try {
             const data = fs_1.default.readFileSync(authKeyFilePath, "utf8");
             const jsonAuthKey = JSON.parse(data);
-            const countryCode = jsonAuthKey.phones[0].countryCode;
+            const countryCode = jsonAuthKey.phones?.[0]?.countryCode ||
+                jsonAuthKey.parsedCountryCode ||
+                "IN";
             const installationId = jsonAuthKey.installationId;
-            const search_result = yield (0, search_js_1.search)({
+            const domain = jsonAuthKey.domain ?? undefined;
+            const search_result = await (0, search_js_1.search)({
                 number: String(args.s),
                 countryCode,
                 installationId,
+                domain,
             });
             if (args.json || args.xml || args.text || args.yaml) {
                 if (args.json && !args.xml && !args.text && !args.yaml) {
@@ -326,9 +368,12 @@ const runCLI = () => __awaiter(void 0, void 0, void 0, function* () {
         try {
             const data = fs_1.default.readFileSync(authKeyFilePath, "utf8");
             const jsonAuthKey = JSON.parse(data);
-            const countryCode = jsonAuthKey.phones[0].countryCode;
+            const countryCode = jsonAuthKey.phones?.[0]?.countryCode ||
+                jsonAuthKey.parsedCountryCode ||
+                "IN";
             const installationId = jsonAuthKey.installationId;
-            const searchResult = yield (0, search_js_1.bulkSearch)(String(args === null || args === void 0 ? void 0 : args.bs), countryCode, installationId);
+            const domain = jsonAuthKey.domain ?? undefined;
+            const searchResult = await (0, search_js_1.bulkSearch)(String(args?.bs), countryCode, installationId, domain);
             if (args.r) {
                 console.log(!args.nc
                     ? (0, json_colorizer_1.default)(JSON.stringify(searchResult), {
@@ -397,6 +442,7 @@ const runCLI = () => __awaiter(void 0, void 0, void 0, function* () {
     else {
         console.log(`Usage:
 ${chalk_1.default.green("truecallerjs")} login (Login to truecaller).
+${chalk_1.default.green("truecallerjs")} login -i (Import InstallationId).
 ${chalk_1.default.green("truecallerjs")} -s [number] (command to search a number).
 
 Options:
@@ -412,12 +458,12 @@ Options:
       --yaml              Print's  output in YAML                      [boolean]
       --text              Print's  output as plain text(TXT)           [boolean]
       --nc, --no_color    Print without color                          [boolean]
-  -i, --installationid    shows your InstallationId                    [boolean]
+  -i, --installationid    Show InstallationId (use with login to import)
   -v, --verbose           Show additional information                    [count]
   -h, --help              Show help                                    [boolean]
 
   Repository => https://github.com/sumithemmadi/truecallerjs
   `);
     }
-});
+};
 runCLI();
