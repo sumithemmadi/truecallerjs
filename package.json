@@ -1,6 +1,6 @@
 {
   "name": "truecallerjs",
-  "version": "3.0.0",
+  "version": "3.0.1",
   "description": "TruecallerJS: A library for effortless retrieval of phone number details using the Truecaller API in Node.js, JavaScript, and TypeScript projects.",
   "main": "dist/cjs/index.js",
   "module": "dist/index.js",
